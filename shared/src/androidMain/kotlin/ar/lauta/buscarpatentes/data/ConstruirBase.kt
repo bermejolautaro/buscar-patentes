@@ -190,6 +190,13 @@ private object Migraciones {
             }
         }
 
+        /** Las vueltas de la 014 ([SQL_11_12]). */
+        private val MIGRACION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                SQL_11_12.forEach { db.execSQL(it) }
+            }
+        }
+
         // Sin instancia guardada: la guarda el contenedor, que la cambia al restaurar un respaldo.
         fun construir(context: Context): BaseDeDatos =
             Room.databaseBuilder(
@@ -208,6 +215,7 @@ private object Migraciones {
                     MIGRACION_8_9,
                     MIGRACION_9_10,
                     MIGRACION_10_11,
+                    MIGRACION_11_12,
                 )
                 .build()
 }

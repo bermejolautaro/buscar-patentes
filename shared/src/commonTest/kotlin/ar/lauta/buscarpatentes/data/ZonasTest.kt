@@ -1,6 +1,7 @@
 package ar.lauta.buscarpatentes.data
 
 import ar.lauta.buscarpatentes.domain.CaminoGuardado
+import ar.lauta.buscarpatentes.ui.inicioDelDia
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -105,5 +106,19 @@ class ZonasTest {
         val medidos = listOf(punto(4, -34.6, -58.38), punto(4, -34.6, -58.3799), punto(4, -34.6, -58.37), punto(4, -34.6, -58.3699))
         val tramos = Zonas.salidasParaContar(listOf(recorrido(4, null)), mapOf(4L to medidos)).single().tramos
         assertEquals(2, tramos.size)
+    }
+
+    @Test
+    fun `desde cuando cuenta no va antes del fin de la vuelta anterior`() {
+        val dia = 86_400_000L
+        val ahora = 10 * dia + 5
+        // Sin vueltas anteriores: el comienzo del día, como siempre.
+        assertEquals(inicioDelDia(3 * dia + 7), Zonas.desdeDeLaVuelta(3 * dia + 7, ahora, finAnterior = null))
+        // Nunca después de hoy.
+        assertEquals(inicioDelDia(ahora), Zonas.desdeDeLaVuelta(20 * dia, ahora, finAnterior = null))
+        // Con una vuelta que terminó el día 8 a media mañana: no antes de eso.
+        val fin = 8 * dia + 40_000_000L
+        assertEquals(fin + 1, Zonas.desdeDeLaVuelta(3 * dia, ahora, finAnterior = fin))
+        assertEquals(inicioDelDia(ahora), Zonas.desdeDeLaVuelta(ahora, ahora, finAnterior = fin))
     }
 }

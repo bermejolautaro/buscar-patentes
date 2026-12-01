@@ -40,3 +40,12 @@ val SQL_10_11: List<String> = listOf(
     "ALTER TABLE `estado_del_juego` ADD COLUMN `distanciaAgrupadoM` INTEGER",
     "ALTER TABLE `estado_del_juego` ADD COLUMN `recorridoDeLaZona` INTEGER",
 )
+
+/** De la base 11 a la 12: las vueltas de la 014. Sin datos que mover: cada zona queda con la suya. */
+val SQL_11_12: List<String> = listOf(
+    "CREATE TABLE IF NOT EXISTS `vuelta` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `zonaId` INTEGER NOT NULL, " +
+        "`numero` INTEGER NOT NULL, `comienzo` INTEGER NOT NULL, `fin` INTEGER NOT NULL, `estado` TEXT NOT NULL, " +
+        "`porcentaje` INTEGER NOT NULL, `recorridas` INTEGER NOT NULL, `total` INTEGER NOT NULL, " +
+        "`pisadas` INTEGER NOT NULL, `horasMs` INTEGER NOT NULL, `borde` TEXT NOT NULL, `faltantes` TEXT NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS `index_vuelta_zonaId` ON `vuelta` (`zonaId`)",
+)

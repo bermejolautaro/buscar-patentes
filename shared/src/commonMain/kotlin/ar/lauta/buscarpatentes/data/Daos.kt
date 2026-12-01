@@ -371,11 +371,46 @@ abstract class ZonaDao {
     @Query("DELETE FROM zona WHERE id = :id")
     protected abstract suspend fun borrarZona(id: Long)
 
-    /** Borra una zona con sus cuadras (FR-018). Las salidas no se enteran. */
+    @Query("DELETE FROM vuelta WHERE zonaId = :id")
+    protected abstract suspend fun borrarVueltasDe(id: Long)
+
+    /** Borra una zona con sus cuadras y sus vueltas (FR-018 de la 008, FR-013 de la 014). Las salidas no se enteran. */
     @Transaction
     open suspend fun borrarConSusCuadras(id: Long) {
         borrarCuadrasDe(id)
+        borrarVueltasDe(id)
         borrarZona(id)
+    }
+
+    /** Las vueltas terminadas de una zona, de la más nueva a la más vieja (FR-010 de la 014). */
+    @Query("SELECT * FROM vuelta WHERE zonaId = :zonaId ORDER BY numero DESC")
+    abstract suspend fun vueltasDe(zonaId: Long): List<Vuelta>
+
+    @Query("SELECT * FROM vuelta WHERE zonaId = :zonaId ORDER BY numero DESC LIMIT 1")
+    abstract suspend fun ultimaVuelta(zonaId: Long): Vuelta?
+
+    @Insert
+    protected abstract suspend fun insertarVuelta(vuelta: Vuelta): Long
+
+    @Query(
+        "UPDATE zona SET estado = 'ACTIVA', cuentaDesde = :desde, terminadaEn = NULL, porcentajeFinal = NULL " +
+            "WHERE id = :id AND estado IN ('COMPLETADA', 'CERRADA')",
+    )
+    protected abstract suspend fun reactivar(id: Long, desde: Long): Int
+
+    @Query("UPDATE cuadra SET recorridaAlTerminar = 0 WHERE zonaId = :zonaId")
+    protected abstract suspend fun olvidarRecorridas(zonaId: Long)
+
+    /**
+     * Guarda la vuelta que terminó y arranca otra desde [desde], en 0% (D4 de la 014). Solo con la
+     * zona terminada: true si la arrancó esta llamada. Las quitadas quedan como estaban (FR-008).
+     */
+    @Transaction
+    open suspend fun otraVuelta(vuelta: Vuelta, desde: Long): Boolean {
+        if (reactivar(vuelta.zonaId, desde) == 0) return false
+        insertarVuelta(vuelta)
+        olvidarRecorridas(vuelta.zonaId)
+        return true
     }
 }
 

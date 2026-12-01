@@ -14,7 +14,8 @@ import androidx.room.TypeConverters
  * migración que corre en los dos: el SQL vive en común ([SQL_7_8]), y el iPhone la usa al abrir
  * un respaldo de la 7. La 9 suma el peso del jugador de la 010 ([SQL_8_9]), y la 10 la zona
  * del mapa principal y desde qué zoom no se agrupan las patentes, de la 013 ([SQL_9_10]). La 11
- * suma la distancia de agrupado y el recorrido de la zona, también de la 013 ([SQL_10_11]).
+ * suma la distancia de agrupado y el recorrido de la zona, también de la 013 ([SQL_10_11]). La 12
+ * suma las vueltas de la 014 ([SQL_11_12]).
  */
 @Database(
     entities = [
@@ -25,8 +26,9 @@ import androidx.room.TypeConverters
         Voto::class,
         Zona::class,
         Cuadra::class,
+        Vuelta::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = false,
 )
 @TypeConverters(Convertidores::class)

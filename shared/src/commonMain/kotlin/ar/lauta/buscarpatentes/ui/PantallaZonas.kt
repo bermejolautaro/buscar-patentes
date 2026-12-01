@@ -2,12 +2,15 @@ package ar.lauta.buscarpatentes.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,9 +45,13 @@ import androidx.compose.ui.unit.sp
 import ar.lauta.buscarpatentes.contenedor
 import ar.lauta.buscarpatentes.data.Cuadra
 import ar.lauta.buscarpatentes.data.EstadoZona
+import ar.lauta.buscarpatentes.data.Vuelta
 import ar.lauta.buscarpatentes.data.Zona
 import ar.lauta.buscarpatentes.data.Zonas
 import ar.lauta.buscarpatentes.domain.Borde
+import ar.lauta.buscarpatentes.domain.CoberturaDeZona
+import ar.lauta.buscarpatentes.domain.PorHora
+import ar.lauta.buscarpatentes.domain.Polilinea
 import ar.lauta.buscarpatentes.domain.CuadraParaContar
 import ar.lauta.buscarpatentes.domain.CuentaDeZona
 import ar.lauta.buscarpatentes.mapa.ClaseDeCuadra
@@ -106,6 +113,10 @@ fun PantallaZonas(onVolver: () -> Unit) {
                 cuadras = cuadras,
                 paraContar = paraContar,
                 cuenta = if (zona.estado == EstadoZona.ACTIVA) Zonas.cuenta(zona, paraContar, salidas) else null,
+                // D1 de la 014: la vuelta en curso, o la terminada hasta que terminó.
+                porHora = if (zona.estado == EstadoZona.BUSCANDO) null else
+                    CoberturaDeZona.porHora(paraContar, salidas, zona.cuentaDesde, zona.terminadaEn),
+                vueltas = contenedor.zonas.vueltasDe(zona.id),
             )
         }
     }
@@ -187,6 +198,10 @@ private class ZonaConCuenta(
     val paraContar: List<CuadraParaContar>,
     /** Solo las activas: una terminada muestra lo que quedó guardado. */
     val cuenta: CuentaDeZona?,
+    /** Las cuadras por hora de la vuelta en curso o recién terminada. Null mientras busca sus calles. */
+    val porHora: PorHora?,
+    /** Las vueltas terminadas, de la más nueva a la más vieja (FR-010 de la 014). */
+    val vueltas: List<Vuelta>,
 )
 
 /** Activas arriba y terminadas abajo, cada una con su resultado (FR-017). */
@@ -258,6 +273,20 @@ private fun lleva(desde: Long, hasta: Long) = duracion(desde, hasta).let { if (i
 
 private fun enCuanto(desde: Long, hasta: Long) = duracion(desde, hasta).let { if (it == DESDE_HOY) "en el día" else "en $it" }
 
+/** "Avance: 4,2 cuadras nuevas por hora · Ritmo: 7,5 por hora" (FR-001 a FR-004 de la 014). */
+private fun cuadrasPorHora(p: PorHora): String {
+    val avance = p.avance ?: return "Cuadras por hora: sin salidas todavía"
+    return "Avance: ${decimales(avance, 1)} cuadras nuevas por hora · Ritmo: ${decimales(p.ritmo ?: 0.0, 1)} por hora"
+}
+
+/** Una vuelta terminada en una línea: cómo terminó, cuándo y sus números (FR-010 de la 014). */
+private fun resumenDeVuelta(v: Vuelta): String {
+    val como = if (v.estado == EstadoZona.COMPLETADA) "Completada" else "Cerrada con ${v.porcentaje}%"
+    val p = PorHora(v.recorridas, v.pisadas, v.horasMs)
+    val numeros = p.avance?.let { " · ${decimales(it, 1)} nuevas/h · ${decimales(p.ritmo ?: 0.0, 1)}/h" } ?: ""
+    return "Vuelta ${v.numero}: $como ${enCuanto(v.comienzo, v.fin)} · ${fechaCorta(v.comienzo)} a ${fechaCorta(v.fin)}$numeros"
+}
+
 /**
  * El detalle: cuánto falta, desde cuándo cuenta y el mapa de la zona (FR-007, FR-008), con lo que
  * se puede hacer según su estado: quitar cuadras y cerrar si está activa, editar si no terminó
@@ -283,6 +312,11 @@ private fun DetalleDeZona(
     var cuadraTocada by remember { mutableStateOf<Cuadra?>(null) }
     var aCerrar by remember { mutableStateOf(false) }
     var aBorrar by remember { mutableStateOf(false) }
+    var aRejugar by remember { mutableStateOf(false) }
+    val terminada = zona.estado == EstadoZona.COMPLETADA || zona.estado == EstadoZona.CERRADA
+
+    /** La vuelta anterior que se mira en el mapa (FR-011 de la 014). Null es la en curso. */
+    var vista by remember(zona.id) { mutableStateOf<Vuelta?>(null) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         if (activa && cuenta != null) {
@@ -303,6 +337,10 @@ private fun DetalleDeZona(
         } else {
             Text(resumen(z), modifier = Modifier.padding(vertical = 8.dp))
         }
+        z.porHora?.let { Text(cuadrasPorHora(it), fontSize = 13.sp) }
+        if (z.vueltas.isNotEmpty()) {
+            Text("Vuelta ${z.vueltas.first().numero + 1}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
 
         // FR-004 de la 013: cualquier zona, también una terminada, se puede seguir en el mapa.
         if (seVeEnElMapa) {
@@ -316,13 +354,38 @@ private fun DetalleDeZona(
             TextButton(onClick = onSeguirEnElMapa) { Text("Seguir en el mapa principal") }
         }
 
-        val borde = remember(zona.borde) { Borde.leer(zona.borde) }
+        val dibujo = remember(z, vista) {
+            vista?.let { v -> DibujoDeZona(Borde.leer(v.borde), faltantes(v), bordeContinuo = true) }
+                ?: DibujoDeZona(Borde.leer(zona.borde), dibujadas(z), bordeContinuo = true)
+        }
         MapaDeFondo(
-            zonas = listOf(DibujoDeZona(borde, dibujadas(z), bordeContinuo = true)),
+            zonas = listOf(dibujo),
             seguirAlJugador = false,
-            onTocarCuadra = if (activa) { id -> cuadraTocada = z.cuadras.firstOrNull { it.id == id } } else null,
+            onTocarCuadra = if (activa && vista == null) { id -> cuadraTocada = z.cuadras.firstOrNull { it.id == id } } else null,
             modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 8.dp),
         )
+
+        // FR-010 y FR-011 de la 014: las vueltas anteriores; tocar una la muestra en el mapa.
+        if (z.vueltas.isNotEmpty()) {
+            Column(Modifier.heightIn(max = 140.dp).verticalScroll(rememberScrollState())) {
+                vista?.let {
+                    Text(
+                        "Viendo la vuelta ${it.numero} · volver a la actual",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { vista = null }.padding(vertical = 4.dp),
+                    )
+                }
+                z.vueltas.forEach { v ->
+                    Text(
+                        resumenDeVuelta(v),
+                        fontSize = 13.sp,
+                        fontWeight = if (v == vista) FontWeight.Bold else null,
+                        modifier = Modifier.fillMaxWidth().clickable { vista = if (v == vista) null else v }.padding(vertical = 4.dp),
+                    )
+                }
+            }
+        }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = { aBorrar = true }) {
@@ -330,6 +393,7 @@ private fun DetalleDeZona(
             }
             if (editable) TextButton(onClick = onEditar) { Text("Editar") }
             if (activa) FilledTonalButton(onClick = { aCerrar = true }) { Text("Cerrar objetivo") }
+            if (terminada) FilledTonalButton(onClick = { aRejugar = true }) { Text("Jugar otra vuelta") }
         }
     }
 
@@ -407,11 +471,34 @@ private fun DetalleDeZona(
         )
     }
 
+    if (aRejugar) {
+        AlertDialog(
+            onDismissRequest = { aRejugar = false },
+            title = { Text("¿Jugar otra vuelta?") },
+            text = {
+                Text(
+                    "La zona vuelve a 0% y cuenta desde ahora, con las mismas cuadras y lo que quitaste. " +
+                        "Esta vuelta queda guardada con su resultado.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    aRejugar = false
+                    alcance.launch {
+                        Zonas.otraVuelta(zona.id, ahora())
+                        onCambio()
+                    }
+                }) { Text("Jugar otra vuelta") }
+            },
+            dismissButton = { TextButton(onClick = { aRejugar = false }) { Text("Cancelar") } },
+        )
+    }
+
     if (aBorrar) {
         AlertDialog(
             onDismissRequest = { aBorrar = false },
             title = { Text("¿Borrar esta zona?") },
-            text = { Text("Se va la zona con sus cuadras y lo que quitaste. Tus salidas no se tocan.") },
+            text = { Text("Se va la zona con sus cuadras, lo que quitaste y sus vueltas. Tus salidas no se tocan.") },
             confirmButton = {
                 TextButton(onClick = {
                     aBorrar = false
@@ -444,6 +531,12 @@ private fun dibujadas(z: ZonaConCuenta): List<CuadraDibujada> {
         CuadraDibujada(c.id, c.forma, clase)
     }
 }
+
+/** Las cuadras que le faltaban a una vuelta al terminar, tal como quedaron (FR-011 de la 014). */
+private fun faltantes(v: Vuelta): List<CuadraDibujada> =
+    v.faltantes.split(';').filter { it.isNotEmpty() }.mapIndexed { i, forma ->
+        CuadraDibujada(-1L - i, Polilinea.decodificar(forma), ClaseDeCuadra.PENDIENTE)
+    }
 
 /**
  * Dibujar una zona tocando sus esquinas, o editar el borde de una que no terminó (FR-001 a FR-003,

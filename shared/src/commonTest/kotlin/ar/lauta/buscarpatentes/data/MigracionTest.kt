@@ -114,6 +114,27 @@ class MigracionTest {
         }
     }
 
+    @Test
+    fun `la 12 suma la tabla de vueltas vacia sin tocar zonas ni cuadras`() {
+        abrir().use { con ->
+            ESQUEMA_7.forEach(con::execSQL)
+            (SQL_7_8 + SQL_8_9 + SQL_9_10 + SQL_10_11).forEach(con::execSQL)
+            con.execSQL("INSERT INTO zona VALUES (1, 'Centro', 'b', 10, 10, 'COMPLETADA', null, 20, 100)")
+            con.execSQL("INSERT INTO cuadra VALUES (1, 1, 'Calle', 'f', null, 0, 1)")
+            val zonas = { con.lista("SELECT * FROM zona") { s -> (0 until s.getColumnCount()).joinToString { if (s.isNull(it)) "null" else s.getText(it) } } }
+            val antes = zonas()
+
+            SQL_11_12.forEach(con::execSQL)
+
+            assertEquals(antes, zonas())
+            assertEquals(listOf("0"), con.lista("SELECT COUNT(*) FROM vuelta") { it.getText(0) })
+            assertEquals(
+                listOf("index_vuelta_zonaId"),
+                con.lista("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'vuelta'") { it.getText(0) },
+            )
+        }
+    }
+
     private fun volcado(con: SQLiteConnection): List<String> =
         con.lista("SELECT * FROM recorrido") { s -> (0 until s.getColumnCount()).joinToString { s.getText(it) } } +
             con.lista("SELECT * FROM punto_de_trayecto") { s -> (0 until s.getColumnCount()).joinToString { s.getText(it) } }
