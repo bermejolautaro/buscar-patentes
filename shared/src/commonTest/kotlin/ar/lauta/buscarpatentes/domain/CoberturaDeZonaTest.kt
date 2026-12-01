@@ -165,6 +165,51 @@ class CoberturaDeZonaTest {
         assertNull(c.completadaEn)
     }
 
+    // --- Cuadras por hora (D1 de la 014) ---
+
+    private val hora = 3_600_000L
+
+    /** Una salida de [horas] que camina las cuadras horizontales de punta a punta, en [ys]. */
+    private fun caminata(en: Long, horas: Long, vararg ys: Double) =
+        SalidaParaContar(en, ys.map { y -> listOf(m(0.0, y), m(100.0, y)) }, en + horas * hora)
+
+    @Test
+    fun `dos salidas por las mismas cuadras avanzan la mitad de lo que pisan`() {
+        val cuadras = (1L..8L).map { cuadra(it, y = it * 100.0) }
+        val ys = (1..8).map { it * 100.0 }.toDoubleArray()
+        val p = CoberturaDeZona.porHora(cuadras, listOf(caminata(0, 1, *ys), caminata(10 * hora, 1, *ys)), desde = 0, hasta = null)
+
+        assertEquals(PorHora(recorridas = 8, pisadas = 16, horasMs = 2 * hora), p)
+        assertEquals(4.0, p.avance)
+        assertEquals(8.0, p.ritmo)
+    }
+
+    @Test
+    fun `una salida que no recorre ninguna cuadra no suma horas`() {
+        val p = CoberturaDeZona.porHora(
+            listOf(cuadra(1)),
+            listOf(caminata(0, 1, 0.0), caminata(10 * hora, 3, 500.0)),
+            desde = 0,
+            hasta = null,
+        )
+        assertEquals(PorHora(1, 1, hora), p)
+    }
+
+    @Test
+    fun `solo cuentan las salidas de la ventana de la vuelta`() {
+        val salidas = listOf(caminata(0, 1, 0.0), caminata(10 * hora, 1, 0.0), caminata(20 * hora, 1, 0.0))
+        val p = CoberturaDeZona.porHora(listOf(cuadra(1)), salidas, desde = 5 * hora, hasta = 15 * hora)
+        assertEquals(PorHora(1, 1, hora), p)
+    }
+
+    @Test
+    fun `sin salidas no hay cuadras por hora`() {
+        val p = CoberturaDeZona.porHora(listOf(cuadra(1)), emptyList(), desde = 0, hasta = null)
+        assertEquals(PorHora(0, 0, 0), p)
+        assertNull(p.avance)
+        assertNull(p.ritmo)
+    }
+
     private companion object {
         const val METROS_POR_GRADO = 111_194.93
     }

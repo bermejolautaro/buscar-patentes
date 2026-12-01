@@ -25,6 +25,7 @@ corren el mismo código de Kotlin Multiplatform y Compose Multiplatform.
 - Zona completa, lo medido que también cuenta y la felicitación: [`specs/011-zona-completa/spec.md`](specs/011-zona-completa/spec.md)
 - Cuadras de las teselas, sin Overpass: [`specs/012-cuadras-de-las-teselas/spec.md`](specs/012-cuadras-de-las-teselas/spec.md)
 - Mapa a medida: la zona que se sigue, las patentes sin grupos y el botón de ubicación: [`specs/013-mapa-a-medida/spec.md`](specs/013-mapa-a-medida/spec.md)
+- Vueltas de zona y cuadras por hora: [`specs/014-vueltas-de-zona/spec.md`](specs/014-vueltas-de-zona/spec.md)
 - Reglas que no se negocian: [`.specify/memory/constitution.md`](.specify/memory/constitution.md)
 
 ## Estructura
@@ -133,9 +134,9 @@ Las pruebas comunes viven en `shared/src/commonTest` y corren en dos lados: en l
 | `BordeTest` | El borde de una zona: tres esquinas o más, sin cruces, qué queda adentro y qué lado tocó el dedo (FR-001 de la 008) |
 | `CuadrasTest` | De las vías de OpenStreetMap a las cuadras de una zona: se cortan en cada esquina, se descartan las de menos de 30 m, las dos manos de una avenida cuentan como una y una cuadra se reconoce en otra búsqueda; y las cuadras de las teselas reales del centro (contrato Z2 de la 008) |
 | `TeselasTest` | De las teselas del mapa de fondo a las vías: el decodificador, qué calles entran, las esquinas por punto compartido, por cruce y en T, la calle partida en el borde de dos teselas, los nombres y el sentido único (D2 a D5 de la 012) |
-| `CoberturaDeZonaTest` | Qué cuadras están recorridas: con la respuesta real del servicio de ajuste, lo caminado de esquina a esquina cuenta y lo cruzado en la esquina no; las salidas se suman, lo quitado no cuenta, y 99 de 100 no es 100% (contrato Z3 de la 008) |
-| `ZonasTest` | Qué se quita al tocar una cuadra: esa, o toda su calle, siempre con la otra mano de la avenida (FR-012 de la 008) |
-| `MigracionTest` | La base de la 7 a la 8, que suma las zonas, y de la 8 a la 9, que suma el peso del jugador, sin tocar las salidas (D7 de la 008, D3 de la 010) |
+| `CoberturaDeZonaTest` | Qué cuadras están recorridas: con la respuesta real del servicio de ajuste, lo caminado de esquina a esquina cuenta y lo cruzado en la esquina no; las salidas se suman, lo quitado no cuenta, y 99 de 100 no es 100% (contrato Z3 de la 008); el avance, el ritmo y las horas de las cuadras por hora (D1 de la 014) |
+| `ZonasTest` | Qué se quita al tocar una cuadra: esa, o toda su calle, siempre con la otra mano de la avenida (FR-012 de la 008); "desde cuándo cuenta" no va antes del fin de la vuelta anterior (D5 de la 014) |
+| `MigracionTest` | La base de la 7 a la 8, que suma las zonas, y de la 8 a la 9, que suma el peso del jugador, sin tocar las salidas (D7 de la 008, D3 de la 010); y hasta la 12, que suma las vueltas de la 014 |
 | `CaminataTest` | Los km de una salida, sin contar los huecos, y las calorías activas de caminar redondeadas a 5 (contrato C1 y C2 de la 010) |
 | `EstadisticasTest` | Los días, las semanas de lunes a domingo y los meses; qué salidas y patentes caen en cada uno, sus sumas y las barras (contrato C4 de la 010) |
 | `VistaDePatentesTest` | Qué patentes muestra el mapa en cada vista del botón: desde la que toca, todas o ninguna, y la lupa que gana con un número menor (FR-002 y FR-006 de la 009) |
@@ -187,7 +188,12 @@ Las cuadras salen de las teselas del mapa de fondo, las mismas de OpenFreeMap qu
 Overpass, que dejó de contestar a tiempo. Después todo se calcula en el teléfono, sin conexión,
 contra los caminos ajustados de las salidas y lo que midió el teléfono: desde la 011, un pedazo de
 cuadra cuenta si le pasa cerca cualquiera de los dos. Al llegar al 100% llega una notificación de
-felicitaciones. La URL de las teselas vive en `ConfigMapa.TESELAS`, en
+felicitaciones.
+
+El detalle de cada zona muestra sus cuadras por hora: el **avance**, cuadras nuevas por hora de
+salida, y el **ritmo**, todas las cuadras que pisó cada salida, repetidas incluidas (014). Una zona
+terminada se puede jugar otra vez: arranca una vuelta nueva en 0%, con las mismas cuadras y lo
+quitado, y la vuelta anterior queda guardada con sus números y su mapa de lo que faltaba. La URL de las teselas vive en `ConfigMapa.TESELAS`, en
 `shared/src/commonMain/kotlin/ar/lauta/buscarpatentes/mapa/MapaDeFondo.kt`.
 
 ## Mapa

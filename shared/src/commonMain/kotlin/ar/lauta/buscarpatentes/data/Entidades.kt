@@ -358,3 +358,37 @@ data class Cuadra(
     /** Solo con la zona terminada: si estaba recorrida en ese momento (FR-016). */
     val recorridaAlTerminar: Boolean = false,
 )
+
+/**
+ * Una vuelta terminada de una zona (data-model de la 014). Se escribe al jugar otra vuelta y no
+ * cambia más (FR-009). La vuelta en curso no está acá: vive en la [Zona] (D2).
+ *
+ * Guarda el borde y la **forma** de las cuadras que faltaban, no sus ids: editar el borde de la
+ * vuelta en curso vuelve a buscar las cuadras, y los ids viejos desaparecen (R2).
+ */
+@Entity(tableName = "vuelta", indices = [Index("zonaId")])
+data class Vuelta(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val zonaId: Long,
+    /** 1, 2, 3… en orden de comienzo. */
+    val numero: Int,
+    /** El "desde cuándo cuenta" de esa vuelta. */
+    val comienzo: Long,
+    /** Su [Zona.terminadaEn]. */
+    val fin: Long,
+    /** COMPLETADA o CERRADA. */
+    val estado: EstadoZona,
+    val porcentaje: Int,
+    /** Cuadras que cuentan, recorridas: el numerador del avance. */
+    val recorridas: Int,
+    /** Cuadras que cuentan. */
+    val total: Int,
+    /** La suma, salida por salida, de las cuadras que recorrió cada una: el numerador del ritmo. */
+    val pisadas: Int,
+    /** La duración de las salidas que cuentan. */
+    val horasMs: Long,
+    /** El borde de esa vuelta, como polilínea. */
+    val borde: String,
+    /** Las cuadras que faltaban, como polilíneas separadas por `;`. */
+    val faltantes: String,
+)

@@ -51,7 +51,7 @@ object Zonas {
             id = id,
             nombre = nombre.trim().ifEmpty { nombrePorDefecto(zona.creadaEn) },
             borde = borde,
-            desde = inicioDelDia(minOf(cuentaDesde, ahora)),
+            desde = desdeDeLaVuelta(cuentaDesde, ahora, contenedor.zonas.ultimaVuelta(id)?.fin),
             estado = if (otroBorde) EstadoZona.BUSCANDO else zona.estado,
             problema = if (otroBorde) null else zona.problema,
         )
@@ -74,8 +74,44 @@ object Zonas {
 
     /** Corre "desde cuándo cuenta" (FR-003). Nunca después de hoy, y solo con la zona activa. */
     suspend fun cambiarCuentaDesde(id: Long, desde: Long, ahora: Long) {
-        contenedor.zonas.cambiarCuentaDesde(id, inicioDelDia(minOf(desde, ahora)))
+        contenedor.zonas.cambiarCuentaDesde(id, desdeDeLaVuelta(desde, ahora, contenedor.zonas.ultimaVuelta(id)?.fin))
         revisar()
+    }
+
+    /**
+     * El "desde cuándo cuenta" de la vuelta en curso: el comienzo del día de [desde], nunca después
+     * de hoy, y nunca antes del fin de la vuelta anterior (D5 de la 014). Un milisegundo después del
+     * fin: la salida que completó la vuelta anterior empezó justo en su fin, y no cuenta dos veces.
+     */
+    fun desdeDeLaVuelta(desde: Long, ahora: Long, finAnterior: Long?): Long =
+        maxOf(inicioDelDia(minOf(desde, ahora)), finAnterior?.plus(1) ?: Long.MIN_VALUE)
+
+    /**
+     * Arranca otra vuelta de una zona terminada (D4 de la 014): guarda la que terminó, con sus
+     * números congelados, y deja la zona activa en 0%, contando desde [ahora].
+     */
+    suspend fun otraVuelta(id: Long, ahora: Long) {
+        val zona = contenedor.zonas.porId(id) ?: return
+        if (zona.estado != EstadoZona.COMPLETADA && zona.estado != EstadoZona.CERRADA) return
+        val fin = zona.terminadaEn ?: return
+        val cuadras = contenedor.zonas.cuadrasDe(id)
+        val porHora = CoberturaDeZona.porHora(cuadras.map(::paraContar), salidasParaContar(), zona.cuentaDesde, fin)
+        val cuentan = cuadras.filter { it.gemelaDe == null && !it.quitada }
+        val vuelta = Vuelta(
+            zonaId = id,
+            numero = (contenedor.zonas.ultimaVuelta(id)?.numero ?: 0) + 1,
+            comienzo = zona.cuentaDesde,
+            fin = fin,
+            estado = zona.estado,
+            porcentaje = zona.porcentajeFinal ?: 0,
+            recorridas = cuentan.count { it.recorridaAlTerminar },
+            total = cuentan.size,
+            pisadas = porHora.pisadas,
+            horasMs = porHora.horasMs,
+            borde = zona.borde,
+            faltantes = cuadras.filter { !it.quitada && !it.recorridaAlTerminar }.joinToString(";") { it.forma },
+        )
+        contenedor.zonas.otraVuelta(vuelta, desde = maxOf(ahora, fin + 1))
     }
 
     suspend fun salidasParaContar(): List<SalidaParaContar> =
@@ -96,7 +132,7 @@ object Zonas {
             .map { r ->
                 val ajustados = (CaminoGuardado.leer(r.caminoAjustado) as? CaminoGuardado.Ajustado)?.tramos.orEmpty()
                 val medidos = Geo.tramos(puntosPorRecorrido[r.id].orEmpty().map { it.latitud to it.longitud })
-                SalidaParaContar(r.iniciadoEn, ajustados + medidos)
+                SalidaParaContar(r.iniciadoEn, ajustados + medidos, r.finalizadoEn ?: r.iniciadoEn)
             }
             .filter { it.tramos.isNotEmpty() }
 

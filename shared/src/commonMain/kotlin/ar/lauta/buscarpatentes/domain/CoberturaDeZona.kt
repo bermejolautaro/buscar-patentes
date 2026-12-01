@@ -16,7 +16,30 @@ data class CuadraParaContar(
 data class SalidaParaContar(
     val iniciadoEn: Long,
     val tramos: List<List<Pair<Double, Double>>>,
+    /** Para las horas de las cuadras por hora (014). */
+    val finalizadoEn: Long = iniciadoEn,
 )
+
+/**
+ * Las cuadras por hora de una vuelta (D1 de la 014). Se calculan cada vez, como el porcentaje.
+ *
+ * - **Avance**: [recorridas] ÷ horas.
+ * - **Ritmo**: [pisadas] ÷ horas.
+ *
+ * Las horas suman la duración entera de cada salida que recorre al menos una cuadra que cuenta.
+ */
+data class PorHora(
+    /** Cuadras que cuentan, recorridas en la vuelta. */
+    val recorridas: Int,
+    /** La suma, salida por salida, de las cuadras que cuentan que recorrió cada una sola. */
+    val pisadas: Int,
+    val horasMs: Long,
+) {
+    val avance: Double? get() = porHora(recorridas)
+    val ritmo: Double? get() = porHora(pisadas)
+
+    private fun porHora(cuadras: Int): Double? = if (horasMs <= 0) null else cuadras * 3_600_000.0 / horasMs
+}
 
 /** Cómo va una zona. Se calcula cada vez y no se guarda (D7 de la 008). */
 data class CuentaDeZona(
@@ -77,6 +100,26 @@ object CoberturaDeZona {
             faltan = faltan,
             completadaEn = if (total > 0 && faltan == 0) recorridasQueCuentan.max() else null,
         )
+    }
+
+    /**
+     * Las cuadras por hora de la vuelta que va de [desde] a [hasta] (null: en curso). Una salida
+     * cuenta si empezó en la ventana y recorre sola al menos una cuadra que cuenta, con la misma
+     * regla del 80% (R3 de la 014).
+     */
+    fun porHora(cuadras: List<CuadraParaContar>, salidas: List<SalidaParaContar>, desde: Long, hasta: Long?): PorHora {
+        val ventana = salidas.filter { it.iniciadoEn >= desde && (hasta == null || it.iniciadoEn <= hasta) }
+        val todas = calcular(cuadras, ventana, desde)
+        var pisadas = 0
+        var horasMs = 0L
+        for (salida in ventana) {
+            val sola = calcular(cuadras, listOf(salida), desde)
+            val recorridas = sola.total - sola.faltan
+            if (recorridas == 0) continue
+            pisadas += recorridas
+            horasMs += salida.finalizadoEn - salida.iniciadoEn
+        }
+        return PorHora(todas.total - todas.faltan, pisadas, horasMs)
     }
 
     private class Segmento(val a: Punto, val b: Punto, val iniciadoEn: Long)
